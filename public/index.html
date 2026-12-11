@@ -1,0 +1,36 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بازی آبجو آنلاین</title>
+<style>body{font-family:Vazirmatn,Tahoma,sans-serif;background:#F3E9C6;color:#2B2B2B;max-width:900px;margin:auto;padding:16px}.c{background:#FFFBEA;border:3px solid #2B2B2B;border-radius:14px;box-shadow:4px 4px 0 #2B2B2B;padding:14px;margin:14px 0;overflow-x:auto}button,input,select{font:inherit;padding:8px 12px;margin:4px;border:2px solid #2B2B2B;border-radius:8px}button{background:#EC7B50;cursor:pointer}button:disabled{opacity:.4}table{border-collapse:collapse;width:100%}td,th{border:1px solid #9A8F6A;padding:4px;text-align:center}</style>
+<h1>بازی آبجو</h1><div id="app"></div><script>
+const R=['خرده‌فروش','عمده‌فروش','توزیع‌کننده','کارخانه'],S={waiting:'در انتظار',running:'در حال اجرا',done:'تکمیل‌شده'},E={strike:'اعتصاب کامیون‌داران',yalda:'شب یلدا',theft:'موش‌زدگی / سرقت انبار'};
+const admin=location.hash==='#admin',$=i=>document.getElementById(i),h=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt()+';');
+let token=sessionStorage.t||'',pw=sessionStorage.p||'',es,seen;
+async function api(n,b){const r=await fetch('/api/'+n,{method:'POST',headers:{authorization:'Bearer '+token,'x-admin':encodeURIComponent(pw)},body:JSON.stringify(b||{})}),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+const act=async(n,b)=>{try{const j=await api(n,b);if(j.token){token=sessionStorage.t=j.token;listen()}await draw(true);if(j.code)alert('کد اتاق: '+j.code)}catch(e){alert(e.message)}};
+const table=(head,rows)=>`<table><tr>${head.map(x=>'<th>'+x).join('')}</tr>${rows.map(r=>'<tr>'+r.map(x=>'<td>'+h(x)).join('')).join('')}</table>`;
+const chart=(res,k,title)=>`<p>${title}</p><svg viewBox="0 0 400 100" width="100%" style="direction:ltr">${['#0E9AA7','#D99A1E','#EC7B50','#2B2B2B'].map((c,i)=>{const a=res.filter(x=>x.role===i).map(x=>x[k]),m=Math.max(1,...res.map(x=>x[k]));return`<polyline fill="none" stroke="${c}" stroke-width="2" points="${a.map((v,j)=>j*10+','+(98-v*95/m))}"/>`}).join('')}</svg>`;
+const cost=r=>r.results.reduce((a,x)=>a+x.hold+x.short,0);
+async function draw(force){
+ if(!force&&document.activeElement?.tagName==='INPUT'&&!admin&&seen==='join')return;
+ const A=$('app');if(!admin&&!token&&$('code'))return;
+ if(admin){if(!pw){A.innerHTML=`<div class=c><input id=pw type=password placeholder="رمز ادمین"><button onclick="pw=sessionStorage.p=$('pw').value;draw(true)">ورود</button></div>`;return}
+  let rooms;try{rooms=await api('admin')}catch(e){pw='';alert(e.message);return draw()}
+  const name=$('team')?.value||'',key=$('key')?.checked,focus=document.activeElement?.id,open=[...document.querySelectorAll('details[open]')].map(d=>d.id);
+  A.innerHTML=`<div class=c><input id=team placeholder="نام تیم" value="${h(name)}"><label><input type=checkbox id=key ${key?'checked':''}>فقط ۷ خبر محوری</label><button onclick="act('create',{team:$('team').value,keyNews:$('key').checked})">ساخت اتاق</button></div>
+  <div class=c>${table(['تیم','کد','وضعیت','دوره','بازیکن','هزینه کل','هزینه هر دوره'],rooms.map(r=>[r.team,r.code,S[r.status],r.round,r.players.length+'/4',cost(r),r.results.length?(cost(r)*4/r.results.length).toFixed(1):'-']))}</div>`+rooms.map(r=>`<div class=c><b>${h(r.team)} (${r.code})</b> ${r.status==='waiting'?`<button ${r.players.length<4?'disabled':''} onclick="act('start',{code:'${r.code}'})">شروع</button>`:''}
+  ${r.now&&r.status==='running'?`<p>تقاضا: ${r.now.demand} ${E[r.now.event]||''}</p>`:''}
+  ${table(['نقش','نام','حضور','سفارش دوره','دریافتی','موجودی','نگهداری','کمبود'],R.map((n,i)=>{const p=r.players.find(x=>x.role===i),d=r.decisions.find(x=>x.role===i&&x.round===r.round),x=r.results.filter(x=>x.role===i);return[n,p?.name||'-',p?.online?'آنلاین':'آفلاین',d?d.qty:'ثبت نشده',r.now?.incoming[i]??'-',r.now?.inv[i]??'-',x.reduce((a,v)=>a+v.hold,0),x.reduce((a,v)=>a+v.short,0)]}))}
+  <p>${r.players.map(p=>`<button onclick="confirm('صندلی آزاد شود؟')&&act('release',{code:'${r.code}',role:${p.role}})">آزاد کردن ${R[p.role]}</button>`).join('')}</p>
+  <details id=d${r.code}><summary>گزارش دوره‌ها و نمودارها</summary>${chart(r.results,'inv','موجودی')}${chart(r.results,'qty','سفارش')}${table(['دوره','نقش','دریافتی','سفارش','موجودی','معوق','نگهداری','کمبود'],r.results.map(x=>[x.round,R[x.role],x.inc,x.qty,x.inv,x.back,x.hold,x.short]))}</details></div>`).join('');
+  open.forEach(i=>$(i)&&($(i).open=true));if(focus==='team')$('team').focus();return}
+ if(!token){seen='join';A.innerHTML=`<div class=c><input id=code placeholder="کد اتاق"><input id=nm placeholder="نام شما"><select id=role>${R.map((n,i)=>`<option value=${i}>${n}`).join('')}</select><button onclick="act('join',{code:$('code').value,name:$('nm').value,role:+$('role').value})">ورود به اتاق</button></div>`;return}
+ let s;try{s=await api('state')}catch(e){if(e.message==='نشست نامعتبر'){token='';sessionStorage.removeItem('t');return draw()}return}
+ const key=s.round+'';const keep=seen===key?$('qty')?.value:'';seen=key;
+ A.innerHTML=`<div class=c><b>${h(s.team)} | ${R[s.role]} | دوره ${s.round} | ${S[s.status]}</b>${table(['نقش','بازیکن','وضعیت'],R.map((n,i)=>[n,s.players.find(p=>p.role===i)?.name||'خالی',s.submitted?.includes(i)?'ثبت کرد':'-']))}</div>`+
+ (s.status==='running'?`<div class=c>${s.event?`<p><b>رویداد: ${E[s.event]}</b></p>`:''}${s.news?`<p>خبر: ${h(s.news)}</p>`:''}${s.notices.map(n=>`<p>کارت فعال: ${h(n)}</p>`).join('')}
+ <p>موجودی ${s.inv} | معوق ${s.back} | سفارش دریافتی ${s.incoming} | در راه ${s.transit}</p>${s.forecast?`<p>تقاضای پایه دو دوره بعد: ${s.forecast}</p>`:''}${s.peek?`<p>سفارش دیگران: ${s.peek.map(d=>R[d.role]+' '+d.qty).join('، ')}</p>`:''}
+ <input id=qty type=number min=0 max=999 value="${h(keep)}" placeholder="سفارش"><button onclick="$('qty').value!==''&&act('order',{round:${s.round},qty:+$('qty').value})">ثبت سفارش</button>${s.myOrder!=null?`<span>ثبت‌شده: ${s.myOrder}</span>`:''}
+ <p>${s.cards.map(c=>`<button ${c.used||s.cardNow?'disabled':''} onclick="act('card',{round:${s.round},card:'${c.id}',val:${c.id==='lenin'?"+prompt('کف سفارش')":0}})">${c.name}</button>`).join('')}</p></div>`:'')+
+ `<div class=c>${table(['دوره','دریافتی','سفارش','موجودی','معوق','نگهداری','کمبود'],s.history.map(x=>Object.values(x)))}</div>`}
+function listen(){es?.close();es=new EventSource('/events?token='+token);es.onmessage=()=>draw()}
+listen();draw();onhashchange=()=>location.reload();
+</script></html>
